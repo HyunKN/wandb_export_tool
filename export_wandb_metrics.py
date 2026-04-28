@@ -5,14 +5,15 @@ import argparse
 import csv
 import fnmatch
 import json
+import os
 import re
 import sys
 from pathlib import Path
 from typing import Any, Iterable
 
 
-DEFAULT_ENTITY = "hyunkn-org"
-DEFAULT_PROJECT = "lpcvc-clip-lite"
+DEFAULT_ENTITY = os.getenv("WANDB_ENTITY")
+DEFAULT_PROJECT = os.getenv("WANDB_PROJECT")
 BASE_COLUMNS = ("_step", "_timestamp", "_runtime", "epoch")
 EXAMPLES = r"""
 Examples:
@@ -21,16 +22,16 @@ Examples:
      python .\wbe.py login
 
   2) Find a run
-     python .\wbe.py list-runs --name oi150k
+     python .\wbe.py list-runs --name my-run
 
   3) Export every scalar chart metric into separate CSV files
-     python .\wbe.py export --run hwltcbtm --mode all
+     python .\wbe.py export --run run12345 --mode all
 
   4) Export only train/val metrics
-     python .\wbe.py export --run hwltcbtm --mode metrics --metrics "train/*" "val/*"
+     python .\wbe.py export --run run12345 --mode metrics --metrics "train/*" "val/*"
 
   5) Export selected metrics
-     python .\wbe.py export --run hwltcbtm --mode metrics --metrics train/lr train/loss val/competition_I2T_text_R@10
+     python .\wbe.py export --run run12345 --mode metrics --metrics train/lr train/loss val/accuracy
 """
 
 
@@ -205,7 +206,7 @@ def cmd_login(args: argparse.Namespace) -> None:
     wandb.login(relogin=bool(args.relogin))
     print()
     print("[OK] W&B login complete.")
-    print("[NEXT] Try: python .\\wbe.py list-runs --name oi150k")
+    print("[NEXT] Try: python .\\wbe.py list-runs")
 
 
 def cmd_list_runs(args: argparse.Namespace) -> None:
@@ -346,15 +347,15 @@ def build_parser() -> argparse.ArgumentParser:
     login.set_defaults(func=cmd_login)
 
     list_runs = sub.add_parser("list-runs", help="List recent runs.")
-    list_runs.add_argument("--entity", default=DEFAULT_ENTITY)
-    list_runs.add_argument("--project", default=DEFAULT_PROJECT)
+    list_runs.add_argument("--entity", default=DEFAULT_ENTITY, required=DEFAULT_ENTITY is None)
+    list_runs.add_argument("--project", default=DEFAULT_PROJECT, required=DEFAULT_PROJECT is None)
     list_runs.add_argument("--name", default="", help="Optional display-name regex.")
     list_runs.add_argument("--limit", type=int, default=20)
     list_runs.set_defaults(func=cmd_list_runs)
 
     export = sub.add_parser("export", help="Export a run into per-metric CSV files.")
-    export.add_argument("--entity", default=DEFAULT_ENTITY)
-    export.add_argument("--project", default=DEFAULT_PROJECT)
+    export.add_argument("--entity", default=DEFAULT_ENTITY, required=DEFAULT_ENTITY is None)
+    export.add_argument("--project", default=DEFAULT_PROJECT, required=DEFAULT_PROJECT is None)
     export.add_argument("--run", required=True, help="Run id or exact run display name.")
     export.add_argument(
         "--mode",
@@ -372,7 +373,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     export.add_argument(
         "--out-dir",
-        default=r"C:\Users\Ltp\Downloads\lpcvc\wandb_exports",
+        default="./wandb_exports",
         help="Base output directory.",
     )
     export.add_argument("--page-size", type=int, default=1000)

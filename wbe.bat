@@ -52,6 +52,22 @@ if /i "%WANDB_LOGIN_STATE%"=="ok" (
   )
 )
 
+if exist wbe_config.bat call wbe_config.bat
+
+if "%WANDB_ENTITY%"=="" goto setup_config
+if "%WANDB_PROJECT%"=="" goto setup_config
+goto end_setup_config
+
+:setup_config
+echo.
+echo [setup] Initializing W^&B Project Settings (Saved locally to wbe_config.bat)
+if "%WANDB_ENTITY%"=="" set /p WANDB_ENTITY="Enter W^&B Entity (e.g. your username or org): "
+if "%WANDB_PROJECT%"=="" set /p WANDB_PROJECT="Enter W^&B Project (e.g. my-project): "
+echo set WANDB_ENTITY=%WANDB_ENTITY%> wbe_config.bat
+echo set WANDB_PROJECT=%WANDB_PROJECT%>> wbe_config.bat
+echo [setup] Configuration saved.
+
+:end_setup_config
 :menu
 echo.
 echo ================================================================
