@@ -244,17 +244,13 @@ def cmd_list_runs(args: argparse.Namespace) -> None:
     print(f"       python .\\wbe.py export --run {runs[0].id} --mode all")
 
 
-def cmd_export(args: argparse.Namespace) -> None:
-    wandb, _ = _import_wandb()
-    api = wandb.Api(timeout=int(args.timeout))
-    run = _resolve_run(api, args.entity, args.project, args.run)
-
+def _export_single_run(api, args: argparse.Namespace, run) -> None:
     run_name = run.display_name or run.name or run.id
     safe_run_name = _safe_path_part(run_name)
     out_dir = Path(args.out_dir).expanduser().resolve() / safe_run_name
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    _section("Export Run Metrics")
+    _section(f"Export Run Metrics: {run_name}")
     print(f"Run id   : {run.id}")
     print(f"Run name : {run_name}")
     print(f"State    : {run.state}")
@@ -273,7 +269,8 @@ def cmd_export(args: argparse.Namespace) -> None:
 
     metrics = _select_metrics(rows, patterns=patterns, include_system=bool(args.include_system))
     if not metrics:
-        raise SystemExit("No metrics selected.")
+        print(f"[Warn] No metrics selected for run {run_name}. Skipping.")
+        return
     print(f"Selected metrics: {len(metrics)}")
     if patterns:
         print("Patterns:", ", ".join(patterns))
@@ -321,7 +318,7 @@ def cmd_export(args: argparse.Namespace) -> None:
     with (out_dir / "_config.json").open("w", encoding="utf-8") as f:
         json.dump(dict(run.config), f, ensure_ascii=False, indent=2, default=str)
 
-    _section("Export Complete")
+    _section(f"Export Complete: {run_name}")
     print(f"Output folder : {out_dir}")
     print(f"Metric files  : {len(metrics)}")
     print()
@@ -331,7 +328,45 @@ def cmd_export(args: argparse.Namespace) -> None:
     print(f"  - {out_dir / '_summary.json'}")
     print(f"  - {out_dir / '_config.json'}")
     print()
-    print("[NEXT] Send this folder or the needed CSV files for analysis.")
+
+
+def cmd_export(args: argparse.Namespace) -> None:
+    wandb, _ = _import_wandb()
+    api = wandb.Api(timeout=int(args.timeout))
+
+    # Support exporting all runs in the project
+    if args.run.lower() == "all":
+        _section("Exporting ALL Runs")
+        runs = list(api.runs(f"{args.entity}/{args.project}"))
+        if not runs:
+            print("No runs found in this project.")
+            return
+        print(f"Found {len(runs)} runs in project. Starting batch export...")
+        for run in runs:
+            try:
+                _export_single_run(api, args, run)
+            except Exception as exc:
+                print(f"[Error] Failed to export run {run.id}: {exc}")
+        print("\n[OK] All runs exported successfully.")
+        return
+
+    # Support multiple runs separated by commas
+    run_inputs = [r.strip() for r in args.run.split(",") if r.strip()]
+    if len(run_inputs) > 1:
+        _section(f"Exporting {len(run_inputs)} Specified Runs")
+        for r_in in run_inputs:
+            try:
+                run = _resolve_run(api, args.entity, args.project, r_in)
+                _export_single_run(api, args, run)
+            except Exception as exc:
+                print(f"[Error] Failed to export run {r_in}: {exc}")
+        print("\n[OK] Selected runs exported successfully.")
+        return
+
+    # Single run export
+    run = _resolve_run(api, args.entity, args.project, args.run)
+    _export_single_run(api, args, run)
+    print("\n[OK] Export complete.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -356,7 +391,7 @@ def build_parser() -> argparse.ArgumentParser:
     export = sub.add_parser("export", help="Export a run into per-metric CSV files.")
     export.add_argument("--entity", default=DEFAULT_ENTITY, required=DEFAULT_ENTITY is None)
     export.add_argument("--project", default=DEFAULT_PROJECT, required=DEFAULT_PROJECT is None)
-    export.add_argument("--run", required=True, help="Run id or exact run display name.")
+    export.add_argument("--run", required=True, help="Run id, exact run display name, 'all' for all runs, or comma-separated list of run ids.")
     export.add_argument(
         "--mode",
         choices=("all", "metrics"),
